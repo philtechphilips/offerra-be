@@ -19,6 +19,13 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        /*
+         * VPSPilot's Caddy proxy sits in front on a private address. Trusting only private
+         * addresses lets Laravel see HTTPS (so signed email-verification links validate) and
+         * the visitor's real IP (so rate limits count each visitor, not one shared limit).
+         */
+        $middleware->trustProxies(at: ['127.0.0.1', '::1', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7']);
+
         $middleware->alias([
             'role' => \App\Http\Middleware\EnsureUserHasRole::class,
             'idempotent' => \App\Http\Middleware\HandleIdempotency::class,
