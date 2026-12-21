@@ -113,8 +113,14 @@ class User extends Authenticatable implements MustVerifyEmail
 
     public function deductCredits($amount, $description = null): bool
     {
-        // In free mode (billing disabled), skip all credit deductions.
+        // In free mode (billing disabled), nothing is charged, but the use is still
+        // recorded at zero cost so people can see what they've used on the billing page.
         if (!Setting::getVal('billing_enabled', false)) {
+            try {
+                $this->logCreditChange(0, 'usage', $description);
+            } catch (\Throwable $e) {
+                report($e);
+            }
             return true;
         }
 

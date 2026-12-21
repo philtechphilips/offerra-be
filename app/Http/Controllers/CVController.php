@@ -436,6 +436,7 @@ PRESERVATION RULES (non-negotiable):
             $request->validate([
                 'job_description' => 'required|string',
                 'cv_id' => 'nullable|string',
+                'channel' => 'nullable|string|in:upwork,referral,outreach',
             ]);
 
             $profile = null;
@@ -473,6 +474,11 @@ PRESERVATION RULES (non-negotiable):
 
             $cvData = json_encode($profile->parsed_data, JSON_PRETTY_PRINT);
             $jobDescription = $request->job_description;
+            $channelNote = match ($request->input('channel')) {
+                'referral' => "\n\nCHANNEL: Referral request. Write a short, friendly message to someone the candidate knows at the company, asking them to refer the candidate for this role. Keep it under 150 words, make the ask clear and easy to say yes to, and include the one or two strongest proof points.",
+                'outreach' => "\n\nCHANNEL: Direct outreach. Write a concise cold email or LinkedIn message to the hiring manager. Under 180 words, a specific subject-worthy opening line, one or two proof points with links if present, and a low-friction ask for a short call.",
+                default => '',
+            };
 
             $aiResult = $this->aiChatService->chatJson([
                 [
@@ -486,7 +492,7 @@ CRITICAL SUCCESS FACTORS:
 4. PROOF OF WORK: You MUST include 1-2 most relevant projects from the candidate's data. If a project has a URL (GitHub, Demo, etc.), you MUST include the URL directly in the proposal as proof.
 5. CALL TO ACTION: End with a low-friction invitation to chat or hop on a call.
 6. TONE: Professional but approachable. Bold, confident, and punchy. No generic fluff.
-7. FIRST PERSON: Write in the first person as if you ARE the candidate."
+7. FIRST PERSON: Write in the first person as if you ARE the candidate.".$channelNote
                 ],
                 [
                     'role' => 'user',
@@ -566,7 +572,7 @@ CATEGORIES: Use specific labels so the candidate sees the angle, e.g. \"Pressure
 Each item must include:
 - 'question': One sharp, specific question (no fluff, no \"tell me about yourself\" unless as a stress variant).
 - 'category': Short label from the style above.
-- 'suggested_answer': STAR-grounded answer in first person, honest if the CV is thin — do not invent employers or degrees.
+- 'suggested_answer': STAR-grounded answer in first person, honest if the CV is thin — do not invent employers or degrees. For behavioural or experience questions, write it as four labelled lines: 'Situation: …', 'Task: …', 'Action: …', 'Result: …' (each on its own line). For pure knowledge or design questions, answer directly without labels.
 - 'why_this_works': One sentence: what signal this answer sends under pressure.
 
 Return ONLY valid JSON. No markdown fences, no text outside JSON."
@@ -641,6 +647,7 @@ Return ONLY valid JSON. No markdown fences, no text outside JSON."
             $request->validate([
                 'job_description' => 'required|string',
                 'cv_id' => 'nullable|string',
+                'tone' => 'nullable|string|in:professional,conversational,executive',
             ]);
 
             $profile = null;
@@ -678,6 +685,11 @@ Return ONLY valid JSON. No markdown fences, no text outside JSON."
 
             $cvData = json_encode($profile->parsed_data, JSON_PRETTY_PRINT);
             $jobDescription = $request->job_description;
+            $toneNote = match ($request->input('tone')) {
+                'conversational' => "\n\nREQUESTED TONE: Conversational. Write in a relaxed, friendly first-person voice with shorter sentences and plain words, while staying polished.",
+                'executive' => "\n\nREQUESTED TONE: Executive. Write with authority and brevity: lead with business outcomes, scope and leadership, and keep every sentence tight.",
+                default => '',
+            };
 
             $aiResult = $this->aiChatService->chatJson([
                 [
@@ -695,7 +707,7 @@ OPERATING RULES:
    - Closing: brief, confident call to action — invite a conversation, not a favor.
 6. LENGTH: 250-400 words. Cut anything that isn't earning its place.
 7. INTEGRITY: Use only employers, titles, dates, and achievements present in the CV data. Do not invent. If a JD requirement isn't backed by the CV, address the closest adjacent strength rather than fabricating.
-8. FIRST PERSON: Write as the candidate. Natural, human voice."
+8. FIRST PERSON: Write as the candidate. Natural, human voice.".$toneNote
                 ],
                 [
                     'role' => 'user',

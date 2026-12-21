@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Document;
 use Illuminate\Http\Request;
 
 class UserController extends Controller
@@ -20,6 +21,38 @@ class UserController extends Controller
             $logs = $request->user()->creditLogs()->latest()->get();
             return response()->json(['logs' => $logs]);
         }, 'UserController@creditLogs');
+    }
+
+    /**
+     * How many times the person has used each AI tool, counted from their credit log
+     * (free-mode uses are logged at zero cost), plus how many documents they've signed.
+     */
+    public function usage(Request $request)
+    {
+        return $this->safeCall(function () use ($request) {
+            $user = $request->user();
+
+            $count = function (array $prefixes) use ($user) {
+                return $user->creditLogs()
+                    ->where('type', 'usage')
+                    ->where(function ($q) use ($prefixes) {
+                        foreach ($prefixes as $prefix) {
+                            $q->orWhere('description', 'like', $prefix.'%');
+                        }
+                    })
+                    ->count();
+            };
+
+            $since = $user->creditLogs()->where('type', 'usage')->min('created_at');
+
+            return response()->json([
+                'cv_optimisations' => $count(['Resume Architect']),
+                'letters_and_proposals' => $count(['Professional Cover Letter', 'High-Impact Proposal']),
+                'practice_sessions' => $count(['Interview Prep Guide']),
+                'documents_signed' => Document::where('user_id', $user->id)->where('status', 'signed')->count(),
+                'since' => $since,
+            ]);
+        }, 'UserController@usage');
     }
 
     public function updateSettings(Request $request)

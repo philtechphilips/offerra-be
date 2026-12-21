@@ -115,6 +115,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::put('/user/settings', [UserController::class, 'updateSettings']);
     Route::get('/user/transactions', [UserController::class, 'transactions']);
     Route::get('/user/credit-logs', [UserController::class, 'creditLogs']);
+    Route::get('/user/usage', [UserController::class, 'usage']);
     Route::delete('/user', [UserController::class, 'deleteAccount']);
 
     // Notifications
