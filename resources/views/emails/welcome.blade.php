@@ -1,19 +1,17 @@
 <x-mail::message>
-# Welcome to Offerra, {{ $user->name }}!
+# Welcome to Offerra, {{ $user->name }}
 
-We're thrilled to have you join our community of over 10,000 job seekers using AI to land their dream roles. 
+Your account is ready. Here's a good way to start:
 
-Offerra is your new AI command center for your career. Here's what you can do right now:
-* **Upload your CV**: Let our AI analyze your profile.
-* **Track your applications**: Stay organized with our dashboard.
-* **Generate Proposals**: Create high-converting cover letters in seconds.
+* **Add your CV** on your profile. Offerra uses it to score your match for each job and to tailor your CV, letters and interview prep.
+* **Add the Chrome extension** to save jobs from LinkedIn, Indeed and other job boards in one click.
+* **Track every application** on your board, from saved to offer.
 
 <x-mail::button :url="config('app.frontend_url') . '/dashboard'">
-Go to Dashboard
+Open your dashboard
 </x-mail::button>
 
-If you have any questions, just reply to this email. We're here to help!
+Questions? Just reply to this email.
 
-Best regards,<br>
-The Offerra Team
+The Offerra team
 </x-mail::message>

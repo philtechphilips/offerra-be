@@ -1,17 +1,14 @@
 <x-mail::message>
-# How's your first day with Offerra, {{ $user->name }}?
+# How's your first day going, {{ $user->name }}?
 
-We saw you joined us yesterday, and we wanted to see how you're liking our AI assistant! 
+If you haven't added your CV yet, now is a good time. Offerra uses it for your match score on every job, and to tailor your CV, cover letters and interview prep.
 
-Have you tried the **Job Application Detector**? It automatically extracts job details from any link so you don't have to copy-paste.
-
-If you haven't uploaded your CV yet, today is a perfect day to start:
-
-<x-mail::button :url="config('app.frontend_url') . '/dashboard/optimizer'">
-Optimize Your CV
+<x-mail::button :url="config('app.frontend_url') . '/dashboard/profile'">
+Add your CV
 </x-mail::button>
 
-We're rootting for your success!
+Already done? Open a job post with the Offerra extension and it pulls in the role for you, with no copy and paste.
 
-The Offerra Team
+We're rooting for you,<br>
+The Offerra team
 </x-mail::message>

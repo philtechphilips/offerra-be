@@ -1,15 +1,15 @@
 <x-mail::message>
-# Half a Month in with Offerra!
+# Two weeks in, {{ $user->name }}
 
-Congratulations on your persistence, {{ $user->name }}! You're clearly serious about your career growth. 
+You're putting in the work, and it shows.
 
-Did you know that **Offerra Pro** gives you unlimited CV optimizations and cover letter generations? If you're currently on our free plan and really want to squeeze every ounce of performance out of your search, Pro is the way to go.
+Offerra's AI tools (CV tailoring, cover letters, proposals and interview prep) run on credits. If you're running low, a paid plan adds more. See what fits on your billing page.
 
 <x-mail::button :url="config('app.frontend_url') . '/dashboard/billing'">
-Check Out Pro
+See plans
 </x-mail::button>
 
-Whether you're Pro or Free, we're here to help you get that offer!
+Whatever plan you're on, we're here to help you get the offer.
 
-The Offerra Team
+The Offerra team
 </x-mail::message>

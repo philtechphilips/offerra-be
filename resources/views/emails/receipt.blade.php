@@ -1,53 +1,24 @@
 <x-mail::message>
-<div style="text-align: center; margin-bottom: 30px;">
-    <img src="https://offerra.click/logo.png" alt="Offerra" style="width: 64px; height: auto; border-radius: 16px;">
-    <div style="font-size: 24px; font-weight: 900; color: #1C4ED8; letter-spacing: -0.025em; text-transform: uppercase; margin-top: 12px;">Offerra</div>
-</div>
-
-# Payment Successful!
+# Payment received
 
 Hi {{ $transaction->user->name }},
 
-Thank you for your purchase. We've successfully processed your payment for the **{{ $transaction->plan->name }}** plan.
+Thanks for your purchase. Your payment for the **{{ $transaction->plan->name }}** plan went through, and **{{ number_format($transaction->plan->credits) }} credits** have been added to your account.
 
-Your account has been credited with **{{ $transaction->plan->credits }} credits**.
-
-### Order Receipt
-<div style="background-color: #f9f9f9; padding: 25px; border-radius: 12px; border: 1px solid #e2e2e2;">
-    <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px;">
-        <img src="{{ config('app.frontend_url') }}/logo.png" alt="O" style="width: 24px; height: auto;">
-        <span style="font-size: 14px; font-weight: 900; color: #1C4ED8; letter-spacing: -0.05em; text-transform: uppercase;">Payment Receipt</span>
-    </div>
-    <table style="width: 100%; font-size: 14px; color: #555;">
-        <tr>
-            <td style="padding-bottom: 8px;"><strong>Order ID:</strong></td>
-            <td style="text-align: right; padding-bottom: 8px;"><code>{{ $transaction->reference }}</code></td>
-        </tr>
-        <tr>
-            <td style="padding-bottom: 8px;"><strong>Plan:</strong></td>
-            <td style="text-align: right; padding-bottom: 8px;">{{ $transaction->plan->name }}</td>
-        </tr>
-        <tr>
-            <td style="padding-bottom: 8px;"><strong>Amount Paid:</strong></td>
-            <td style="text-align: right; padding-bottom: 8px;">{{ $transaction->currency }} {{ number_format($transaction->amount, 2) }}</td>
-        </tr>
-        <tr>
-            <td style="padding-bottom: 8px;"><strong>Credits Added:</strong></td>
-            <td style="text-align: right; padding-bottom: 8px;">{{ number_format($transaction->plan->credits) }} credits</td>
-        </tr>
-        <tr>
-            <td style="padding-bottom: 0;"><strong>Date:</strong></td>
-            <td style="text-align: right; padding-bottom: 0;">{{ $transaction->created_at->format('M d, Y H:i') }}</td>
-        </tr>
-    </table>
-</div>
+<table width="100%" cellpadding="0" cellspacing="0" role="presentation" style="margin: 24px 0; border: 1px solid #E7E7EF; border-radius: 12px; border-collapse: separate; font-size: 14px; line-height: 20px;">
+<tr><td colspan="2" style="padding: 14px 16px; border-bottom: 1px solid #E7E7EF; color: #1D1D27; font-weight: 600;">Receipt</td></tr>
+<tr><td style="padding: 12px 16px 0; color: #8E8DA0;">Order ID</td><td align="right" style="padding: 12px 16px 0; color: #1D1D27; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px;">{{ $transaction->reference }}</td></tr>
+<tr><td style="padding: 8px 16px 0; color: #8E8DA0;">Plan</td><td align="right" style="padding: 8px 16px 0; color: #1D1D27;">{{ $transaction->plan->name }}</td></tr>
+<tr><td style="padding: 8px 16px 0; color: #8E8DA0;">Credits added</td><td align="right" style="padding: 8px 16px 0; color: #1D1D27;">{{ number_format($transaction->plan->credits) }}</td></tr>
+<tr><td style="padding: 8px 16px 14px; color: #8E8DA0;">Date</td><td align="right" style="padding: 8px 16px 14px; color: #1D1D27;">{{ $transaction->created_at->format('M d, Y H:i') }}</td></tr>
+<tr><td style="padding: 14px 16px; border-top: 1px solid #E7E7EF; color: #1D1D27; font-weight: 600;">Amount paid</td><td align="right" style="padding: 14px 16px; border-top: 1px solid #E7E7EF; color: #1D1D27; font-weight: 600;">{{ $transaction->currency }} {{ number_format($transaction->amount, 2) }}</td></tr>
+</table>
 
 <x-mail::button :url="config('app.frontend_url') . '/dashboard'">
-Launch Dashboard
+Open your dashboard
 </x-mail::button>
 
-If you have any questions or didn't make this purchase, please contact us immediately at [hello@offerra.click](mailto:hello@offerra.click).
+Questions, or don't recognise this payment? Write to us at [hello@offerra.click](mailto:hello@offerra.click).
 
-Keep winning,<br>
-The Offerra Team
+The Offerra team
 </x-mail::message>
