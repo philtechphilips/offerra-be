@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\Ai\AiChatService;
+use App\Services\Cv\CvDocument;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\Rule;
 
@@ -26,19 +28,7 @@ class PublicProfileController extends Controller
             $activeCV = $user->cvs()->where('is_active', true)->latest()->first()
                 ?? $user->cvs()->latest()->first();
 
-            $parsedData = $activeCV?->parsed_data ?? [];
-
-            $techStack = $user->jobApplications()
-                ->whereNotNull('tech_stack')
-                ->get()
-                ->flatMap(fn ($j) => $j->tech_stack ?? [])
-                ->filter()
-                ->countBy()
-                ->sortDesc()
-                ->keys()
-                ->take(20)
-                ->values()
-                ->toArray();
+            $cv = CvDocument::normalize($activeCV?->parsed_data);
 
             return response()->json([
                 'user' => [
@@ -52,15 +42,9 @@ class PublicProfileController extends Controller
                     'portfolio_url' => $user->portfolio_url,
                     'profile_theme' => $user->profile_theme ?? 'modern',
                 ],
-                'cv' => [
-                    'summary' => $parsedData['summary'] ?? $parsedData['about'] ?? null,
-                    'skills' => $parsedData['skills'] ?? [],
-                    'work_experience' => $parsedData['work_experience'] ?? [],
-                    'education' => $parsedData['education'] ?? [],
-                    'projects' => $parsedData['projects'] ?? [],
-                    'certifications' => $parsedData['certifications'] ?? [],
-                ],
-                'tech_stack' => $techStack,
+                // Only what belongs on a public page: no email, phone or anything about the job search.
+                'cv' => Arr::only($cv, ['summary', 'skills', 'work_experience', 'education', 'projects', 'certifications', 'languages']),
+                'tech_stack' => [],
             ]);
         }, 'PublicProfileController@show');
     }
