@@ -106,6 +106,7 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
 
     // Letters, proposals and practice guides
     Route::get('/drafts', [DraftController::class, 'index']);
+    Route::get('/drafts/{id}', [DraftController::class, 'show']);
     Route::put('/drafts/{id}', [DraftController::class, 'update']);
     Route::delete('/drafts/{id}', [DraftController::class, 'destroy']);
 

@@ -228,6 +228,7 @@ test('a cover letter is kept as a draft on its job', function () {
 
     $draft = $this->postJson('/api/cv/cover-letter', ['job_id' => $this->job->id, 'tone' => 'conversational'])->assertOk()->json('draft_id');
     $this->putJson("/api/drafts/{$draft}", ['content' => ['cover_letter' => 'Edited']])->assertOk();
+    $this->getJson("/api/drafts/{$draft}")->assertOk()->assertJsonPath('content.cover_letter', 'Edited');
 
     $this->getJson("/api/drafts?kind=cover_letter&job_id={$this->job->id}")
         ->assertJsonPath('data.0.content.cover_letter', 'Edited')

@@ -26,6 +26,14 @@ class DraftController extends Controller
         }, 'DraftController@index');
     }
 
+    public function show(Request $request, string $id): JsonResponse
+    {
+        return $this->safeCall(
+            fn () => response()->json($request->user()->drafts()->where('id', $id)->firstOrFail()),
+            'DraftController@show'
+        );
+    }
+
     public function update(Request $request, string $id): JsonResponse
     {
         return $this->safeCall(function () use ($request, $id) {

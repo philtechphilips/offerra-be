@@ -19,20 +19,17 @@ class SendFollowUpReminders extends Command
 
         $jobs = JobApplication::with('user')
             ->whereDate('follow_up_date', $today)
-            ->whereNotIn('status', ['rejected', 'offer'])
+            ->where('status', '!=', 'rejected')
+            ->whereHas('user', fn ($query) => $query->where('notifications_enabled', true))
             ->get();
 
         $this->info("Found {$jobs->count()} follow-up reminder(s) for {$today}.");
 
         foreach ($jobs as $job) {
             try {
-                $note = $job->follow_up_note
-                    ? " You noted: {$job->follow_up_note}"
-                    : '';
-
                 $job->user->notify(new GenericNotification(
-                    title: "Follow-up reminder: {$job->company}",
-                    message: "Time to follow up on your application for {$job->title} at {$job->company}.{$note}",
+                    title: $job->follow_up_note ? "Today: {$job->follow_up_note}" : "Follow up with {$job->company} today",
+                    message: "{$job->title} at {$job->company}.",
                     type: 'follow_up',
                     action_url: '/dashboard/applications/'.$job->id,
                 ));
