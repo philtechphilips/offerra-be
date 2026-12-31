@@ -44,7 +44,9 @@ class GuestSignController extends Controller
         return $this->safeCall(function () use ($token) {
             $signRequest = SignRequest::where('access_token', $token)->firstOrFail();
             $doc = $signRequest->document;
-            $path = $doc->signed_path ?: $doc->file_path;
+            // The editor draws every saved field itself, so it needs the page without them. Documents from
+            // before fields were kept only exist as a finished PDF.
+            $path = $doc->signed_path && ! $doc->fields() ? $doc->signed_path : $doc->file_path;
 
             if (! Storage::disk('local')->exists($path)) {
                 abort(404);
@@ -84,6 +86,7 @@ class GuestSignController extends Controller
 
                 Storage::disk('local')->put($signedPath, $pdfData);
 
+                $previous = $doc->signed_path;
                 $doc->signed_path = $signedPath;
             }
 
@@ -92,31 +95,8 @@ class GuestSignController extends Controller
                 $doc->metadata = array_merge($docMetadata, (array) $request->input('metadata', []));
             }
 
-            if ($request->filled('fields')) {
-                $docMetadata = (array) ($doc->metadata ?? []);
-                $existingFields = collect((array) ($docMetadata['fields'] ?? []));
-                $incomingGuestFields = collect((array) $request->input('fields', []))
-                    ->map(function ($field) {
-                        if (! is_array($field)) {
-                            return null;
-                        }
-                        $field['owner_type'] = 'guest';
-
-                        return $field;
-                    })
-                    ->filter()
-                    ->values();
-
-                $preservedNonGuestFields = $existingFields
-                    ->filter(fn ($field) => ($field['owner_type'] ?? 'owner') !== 'guest')
-                    ->values();
-
-                $docMetadata['fields'] = $preservedNonGuestFields
-                    ->concat($incomingGuestFields)
-                    ->values()
-                    ->all();
-
-                $doc->metadata = $docMetadata;
+            if ($request->has('fields')) {
+                $doc->replaceFields('guest', (array) $request->input('fields', []));
             }
 
             if ($shouldFinalize) {
@@ -128,6 +108,10 @@ class GuestSignController extends Controller
 
             $doc->save();
             $signRequest->save();
+
+            if (! empty($previous) && $previous !== $doc->signed_path && $previous !== $doc->file_path) {
+                Storage::disk('local')->delete($previous);
+            }
 
             return response()->json([
                 'message' => $shouldFinalize

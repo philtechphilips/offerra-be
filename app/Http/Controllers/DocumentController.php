@@ -189,39 +189,23 @@ class DocumentController extends Controller
 
             Storage::disk('local')->put($signedPath, $pdfData);
 
-            $currentMetadata = (array) ($doc->metadata ?? []);
-            $mergedMetadata = $currentMetadata;
-
-            if ($request->filled('fields')) {
-                $existingFields = collect((array) ($currentMetadata['fields'] ?? []));
-                $incomingOwnerFields = collect((array) $request->input('fields', []))
-                    ->map(function ($field) {
-                        if (! is_array($field)) {
-                            return null;
-                        }
-                        $field['owner_type'] = 'owner';
-
-                        return $field;
-                    })
-                    ->filter()
-                    ->values();
-
-                $preservedNonOwnerFields = $existingFields
-                    ->filter(fn ($field) => ($field['owner_type'] ?? 'owner') !== 'owner')
-                    ->values();
-
-                $mergedMetadata['fields'] = $preservedNonOwnerFields
-                    ->concat($incomingOwnerFields)
-                    ->values()
-                    ->all();
+            // `has`, not `filled`: an empty list means every field was removed.
+            if ($request->has('fields')) {
+                $doc->replaceFields('owner', (array) $request->input('fields', []));
             }
 
-            $doc->update([
-                'signed_path' => $signedPath,
-                'status' => 'signed',
-                'signed_at' => now(),
-                'metadata' => $mergedMetadata,
-            ]);
+            $previous = $doc->signed_path;
+            $doc->signed_path = $signedPath;
+            // The editor saves as someone works, so a document only counts as signed once a signature is on it.
+            if ($doc->status !== 'signed' && $doc->hasSignature()) {
+                $doc->status = 'signed';
+                $doc->signed_at = now();
+            }
+            $doc->save();
+
+            if ($previous && $previous !== $signedPath && $previous !== $doc->file_path) {
+                Storage::disk('local')->delete($previous);
+            }
 
             if ($request->field_data) {
                 foreach ($request->field_data as $name => $value) {
