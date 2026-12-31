@@ -2,22 +2,20 @@
 
 namespace App\Models;
 
-use App\Models\CreditLog;
-use App\Models\GoogleAccount;
-use App\Models\Transaction;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
-use Laravel\Sanctum\HasApiTokens;
 use Illuminate\Notifications\Notifiable;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable implements MustVerifyEmail
 {
     /** @use HasFactory<\Database\Factories\UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, HasUuids;
+    use HasApiTokens, HasFactory, HasUuids, Notifiable;
 
     protected $keyType = 'string';
+
     public $incrementing = false;
 
     /**
@@ -26,6 +24,7 @@ class User extends Authenticatable implements MustVerifyEmail
      * @var list<string>
      */
     const ROLE_USER = 'user';
+
     const ROLE_ADMIN = 'admin';
 
     protected $fillable = [
@@ -77,6 +76,16 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasMany(UserProfile::class);
     }
 
+    public function tailorings()
+    {
+        return $this->hasMany(CvTailoring::class);
+    }
+
+    public function drafts()
+    {
+        return $this->hasMany(Draft::class);
+    }
+
     public function googleAccount()
     {
         return $this->hasOne(GoogleAccount::class);
@@ -104,7 +113,7 @@ class User extends Authenticatable implements MustVerifyEmail
     public function hasCredits($amount): bool
     {
         // In free mode (billing disabled), all credit checks should pass.
-        if (!Setting::getVal('billing_enabled', false)) {
+        if (! Setting::getVal('billing_enabled', false)) {
             return true;
         }
 
@@ -115,21 +124,23 @@ class User extends Authenticatable implements MustVerifyEmail
     {
         // In free mode (billing disabled), nothing is charged, but the use is still
         // recorded at zero cost so people can see what they've used on the billing page.
-        if (!Setting::getVal('billing_enabled', false)) {
+        if (! Setting::getVal('billing_enabled', false)) {
             try {
                 $this->logCreditChange(0, 'usage', $description);
             } catch (\Throwable $e) {
                 report($e);
             }
+
             return true;
         }
 
-        if (!$this->hasCredits($amount)) {
+        if (! $this->hasCredits($amount)) {
             return false;
         }
 
         $this->decrement('credits', $amount);
         $this->logCreditChange(-$amount, 'usage', $description);
+
         return true;
     }
 

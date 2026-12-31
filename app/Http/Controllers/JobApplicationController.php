@@ -2,19 +2,16 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-
+use App\Jobs\EnrichJobApplication;
 use App\Models\JobApplication;
-use App\Models\Setting;
 use App\Services\Ai\AiChatService;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class JobApplicationController extends Controller
 {
-    public function __construct(private AiChatService $aiChatService)
-    {
-    }
+    public function __construct(private AiChatService $aiChatService) {}
 
     public function detect(Request $request)
     {
@@ -25,18 +22,19 @@ class JobApplicationController extends Controller
             ]);
 
             $user = $request->user();
-            if (!$user->hasCredits(1)) {
+            if (! $user->hasCredits(1)) {
                 return response()->json(['error' => 'Not enough credits for AI detection.'], 402);
             }
 
-            if (!$this->aiChatService->isConfigured()) {
+            if (! $this->aiChatService->isConfigured()) {
                 Log::error('AI detect failed: No provider configured.');
+
                 return $this->genericServerErrorResponse();
             }
 
-            $contentSnippet = substr($validated['html_content'], 0, 4000);
+            $contentSnippet = mb_substr($validated['html_content'], 0, 12000);
 
-            $result = $this->aiChatService->chatJson([
+            $aiData = $this->aiChatService->json([
                 ['role' => 'system', 'content' => 'You are an AI that detects job-related content from web pages and emails.
                     1. If the content is a Job Posting/Listing: Extract the role details and set is_job to true.
                     2. If the content is an Email (e.g. from Gmail): Detect if it is a job application confirmation, an interview invitation, or a rejection. Extract the Company and Title mentioned, and set is_job to true.
@@ -44,11 +42,11 @@ class JobApplicationController extends Controller
 
                     CRITICAL: If the Company name is not explicitly mentioned in the body, try to deduce it from the URL (e.g. from glassdoor.com/job/google -> Google) or from the email sender/signature if available in the text.
                     Possible statuses for emails: applied, interview, rejected, offer.'],
-                ['role' => 'user', 'content' => "URL: {$validated['url']}\nContent: {$contentSnippet}\n\nRespond with JSON: { 'is_job': true/false, 'details': { 'title': '...', 'company': '...', 'location': '...', 'type': '...', 'is_remote': true/false, 'salary': '...', 'status': 'applied/interview/offer/rejected' } }"]
+                ['role' => 'user', 'content' => "URL: {$validated['url']}\nContent: {$contentSnippet}\n\nRespond with JSON: { 'is_job': true/false, 'details': { 'title': '...', 'company': '...', 'location': '...', 'type': '...', 'is_remote': true/false, 'salary': '...', 'status': 'applied/interview/offer/rejected' } }"],
             ], 60);
 
-            $user->deductCredits(1, "Job Discovery via AI: Attempting to detect job at " . ($validated['url'] ?? 'page'));
-            $aiData = json_decode($result['content'], true);
+            $user->deductCredits(1, mb_substr('Job Discovery via AI: '.$validated['url'], 0, 250));
+
             return response()->json($aiData);
         }, 'JobApplicationController@detect');
     }
@@ -118,11 +116,11 @@ class JobApplicationController extends Controller
             $query = $request->user()->jobApplications()->latest();
 
             if ($search = trim((string) $request->query('search'))) {
-                $like = '%' . strtolower($search) . '%';
+                $like = '%'.strtolower($search).'%';
                 $query->where(function ($q) use ($like) {
                     $q->whereRaw('LOWER(title) LIKE ?', [$like])
-                      ->orWhereRaw('LOWER(company) LIKE ?', [$like])
-                      ->orWhereRaw('LOWER(location) LIKE ?', [$like]);
+                        ->orWhereRaw('LOWER(company) LIKE ?', [$like])
+                        ->orWhereRaw('LOWER(location) LIKE ?', [$like]);
                 });
             }
 
@@ -132,8 +130,8 @@ class JobApplicationController extends Controller
                 }
             }
 
-            $perPage = (int) $request->query('per_page', 15);
-            $page = (int) $request->query('page', 1);
+            $perPage = min(200, max(1, (int) $request->query('per_page', 15)));
+            $page = max(1, (int) $request->query('page', 1));
 
             $paginated = $query->paginate($perPage, ['*'], 'page', $page);
 
@@ -181,6 +179,30 @@ class JobApplicationController extends Controller
                 'follow_up_note' => 'string|nullable',
             ]);
 
+            // Scraped fields can run long; keep what fits rather than refusing the job.
+            foreach (['title', 'company', 'location', 'type', 'salary', 'follow_up_note'] as $field) {
+                if (isset($validated[$field])) {
+                    $validated[$field] = mb_substr(trim($validated[$field]), 0, 250);
+                }
+            }
+
+            // Saving the same post twice (from the popup and the page card, say) updates it instead.
+            $url = $validated['url'] ?? null;
+            $existing = $url ? $request->user()->jobApplications()->where('job_url', $url)->first() : null;
+            if ($existing) {
+                $existing->update(array_filter([
+                    'description' => $existing->description ?: ($validated['description'] ?? null),
+                    'cv_match_score' => $validated['cv_match_score'] ?? null,
+                    'cv_match_details' => $validated['cv_match_details'] ?? null,
+                ], fn ($value) => $value !== null));
+
+                return response()->json([
+                    'message' => 'This job is already on your board.',
+                    'job' => $existing->fresh(),
+                    'already_saved' => true,
+                ]);
+            }
+
             $job = JobApplication::create([
                 'user_id' => $request->user()->id,
                 'title' => $validated['title'] ?? 'Unknown',
@@ -189,7 +211,7 @@ class JobApplicationController extends Controller
                 'type' => $validated['type'] ?? 'Full-time',
                 'is_remote' => $validated['is_remote'] ?? false,
                 'salary' => $validated['salary'] ?? null,
-                'job_url' => $validated['url'],
+                'job_url' => $url,
                 'company_url' => $validated['company_url'] ?? null,
                 'description' => $validated['description'] ?? null,
                 'status' => $validated['status'] ?? 'tracking',
@@ -199,11 +221,11 @@ class JobApplicationController extends Controller
                 'follow_up_note' => $validated['follow_up_note'] ?? null,
             ]);
 
-            $this->enrichWithAI($job);
+            EnrichJobApplication::dispatchAfterResponse($job);
 
             return response()->json([
-                'message' => 'Job tracked and AI enrichment started.',
-                'job' => $job->fresh()
+                'message' => 'Job saved.',
+                'job' => $job->fresh(),
             ], 201);
         }, 'JobApplicationController@store');
     }
@@ -247,7 +269,7 @@ class JobApplicationController extends Controller
 
             return response()->json([
                 'message' => 'Application updated successfully.',
-                'job' => $job->fresh()
+                'job' => $job->fresh(),
             ]);
         }, 'JobApplicationController@update');
     }
@@ -262,41 +284,8 @@ class JobApplicationController extends Controller
             $job->delete();
 
             return response()->json([
-                'message' => 'Application deleted successfully.'
+                'message' => 'Application deleted successfully.',
             ]);
         }, 'JobApplicationController@destroy');
-    }
-
-    private function enrichWithAI(JobApplication $job)
-    {
-        $user = $job->user;
-        if (!$user->hasCredits(1)) {
-            Log::warning('Not enough AI credits for enrichment: Job #' . $job->id);
-            return;
-        }
-
-        if (!$this->aiChatService->isConfigured()) {
-            Log::warning('No AI provider API key found in .env');
-            return;
-        }
-
-        try {
-            $result = $this->aiChatService->chatJson([
-                ['role' => 'system', 'content' => 'You are a professional job recruiter. Analyze the job details and extract extra information like summary, tech stack (as array), and any potential contact info or person mentioned. Respond ONLY in JSON format.'],
-                ['role' => 'user', 'content' => "Job data: Company: {$job->company}, Title: {$job->title}, URL: {$job->job_url}.\n\nJob Description:\n" . substr($job->description ?? '', 0, 2000) . "\n\nExtract:\n1. A 2-sentence summary of the company/role.\n2. A tech stack (array of tags).\n3. Contact info (emails/names) if you can deduce from the URL/Company.\n\nRespond with JSON object: { 'summary': '...', 'tech_stack': [...], 'contact_info': '...' }"]
-            ], 60);
-
-            $user->deductCredits(1, "AI Enrichment for job: {$job->title} at {$job->company}");
-            $aiData = json_decode($result['content'], true);
-            $job->update([
-                'summary' => $aiData['summary'] ?? $job->summary,
-                'tech_stack' => $aiData['tech_stack'] ?? $job->tech_stack,
-                'contact_info' => $aiData['contact_info'] ?? $job->contact_info,
-            ]);
-            Log::info('AI enrichment completed for job #' . $job->id, ['provider' => $result['provider']]);
-        } catch (\Throwable $e) {
-            // Background enrichment is best-effort; never surface errors to the user.
-            Log::error('AI enrichment failed: ' . $e->getMessage());
-        }
     }
 }

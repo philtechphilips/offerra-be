@@ -2,13 +2,12 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-
 use Google\Client;
 use Google\Service\Gmail;
 use Google\Service\Oauth2;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use App\Models\GoogleAccount;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Log;
 
 class GoogleAuthController extends Controller
@@ -16,7 +15,7 @@ class GoogleAuthController extends Controller
     public function redirect()
     {
         return $this->safeCall(function () {
-            $client = new Client();
+            $client = new Client;
             $client->setClientId(config('services.google.client_id'));
             $client->setClientSecret(config('services.google.client_secret'));
             $client->setRedirectUri(config('services.google.redirect'));
@@ -25,10 +24,11 @@ class GoogleAuthController extends Controller
             $client->setAccessType('offline');
             $client->setPrompt('select_account consent');
 
-            $client->setState(Auth::id());
+            // Encrypted and short-lived, so nobody can attach an account to someone else's user id.
+            $client->setState(Crypt::encryptString(json_encode(['user' => Auth::id(), 'until' => now()->addMinutes(15)->timestamp])));
 
             return response()->json([
-                'url' => $client->createAuthUrl()
+                'url' => $client->createAuthUrl(),
             ]);
         }, 'GoogleAuthController@redirect');
     }
@@ -39,12 +39,13 @@ class GoogleAuthController extends Controller
         // so we keep its bespoke try/catch and let the global handler still cover it.
         $code = $request->input('code');
 
-        if (!$code) {
+        if (! $code) {
             Log::error('Google Auth Sync Callback: No code provided');
-            return redirect(config('app.frontend_url') . '/dashboard/profile?error=no_code');
+
+            return redirect(config('app.frontend_url').'/dashboard/profile?error=no_code');
         }
 
-        $client = new Client();
+        $client = new Client;
         $client->setClientId(config('services.google.client_id'));
         $client->setClientSecret(config('services.google.client_secret'));
         $client->setRedirectUri(config('services.google.redirect'));
@@ -53,8 +54,9 @@ class GoogleAuthController extends Controller
             $token = $client->fetchAccessTokenWithAuthCode($code);
 
             if (isset($token['error'])) {
-                Log::error('Google Token Fetch Error: ' . json_encode($token));
-                return redirect(config('app.frontend_url') . '/dashboard/profile?error=token_failed');
+                Log::error('Google Token Fetch Error: '.json_encode($token));
+
+                return redirect(config('app.frontend_url').'/dashboard/profile?error=token_failed');
             }
 
             $client->setAccessToken($token);
@@ -62,12 +64,12 @@ class GoogleAuthController extends Controller
             $oauth2 = new Oauth2($client);
             $googleUser = $oauth2->userinfo->get();
 
-            $userId = $request->input('state');
-            $user = Auth::user() ?: \App\Models\User::find($userId);
+            $user = $this->userFromState((string) $request->input('state'));
 
-            if (!$user) {
-                Log::error('Google Sync Callback: User not authenticated. State: ' . $userId);
-                return redirect(config('app.frontend_url') . '/login?error=session_expired');
+            if (! $user) {
+                Log::error('Google Sync Callback: missing or expired state.');
+
+                return redirect(config('app.frontend_url').'/login?error=session_expired');
             }
 
             \App\Models\GoogleAccount::updateOrCreate(
@@ -81,18 +83,32 @@ class GoogleAuthController extends Controller
                 ]
             );
 
-            return redirect(config('app.frontend_url') . '/dashboard/profile?success=google_connected');
+            return redirect(config('app.frontend_url').'/dashboard/profile?success=google_connected');
         } catch (\Throwable $e) {
-            Log::error('Google Sync Callback Error: ' . $e->getMessage());
-            return redirect(config('app.frontend_url') . '/dashboard/profile?error=exception');
+            Log::error('Google Sync Callback Error: '.$e->getMessage());
+
+            return redirect(config('app.frontend_url').'/dashboard/profile?error=exception');
         }
+    }
+
+    private function userFromState(string $state): ?\App\Models\User
+    {
+        try {
+            $data = json_decode(Crypt::decryptString($state), true);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        return is_array($data) && ($data['until'] ?? 0) >= now()->timestamp
+            ? \App\Models\User::find($data['user'] ?? null)
+            : null;
     }
 
     public function sync(Request $request)
     {
-        return $this->safeCall(function () use ($request) {
+        return $this->safeCall(function () {
             $account = Auth::user()->googleAccount;
-            if (!$account) {
+            if (! $account) {
                 return response()->json(['error' => 'No Google account connected'], 404);
             }
 
@@ -100,7 +116,7 @@ class GoogleAuthController extends Controller
 
             return response()->json([
                 'message' => 'Sync started in background',
-                'last_synced_at' => $account->fresh()->last_synced_at
+                'last_synced_at' => $account->fresh()->last_synced_at,
             ]);
         }, 'GoogleAuthController@sync');
     }
@@ -113,14 +129,14 @@ class GoogleAuthController extends Controller
 
             if ($account) {
                 try {
-                    $client = new Client();
+                    $client = new Client;
                     $tokenToRevoke = $account->refresh_token ?: $account->access_token;
 
                     if ($tokenToRevoke) {
                         $client->revokeToken($tokenToRevoke);
                     }
                 } catch (\Throwable $e) {
-                    Log::error('Google Token Revocation Failed: ' . $e->getMessage());
+                    Log::error('Google Token Revocation Failed: '.$e->getMessage());
                     // We proceed with deletion anyway to clear local state
                 }
 
@@ -129,7 +145,7 @@ class GoogleAuthController extends Controller
 
             return response()->json([
                 'message' => 'Google account disconnected and access revoked.',
-                'user' => $user->fresh(['googleAccount', 'plan'])
+                'user' => $user->fresh(['googleAccount', 'plan']),
             ]);
         }, 'GoogleAuthController@disconnect');
     }

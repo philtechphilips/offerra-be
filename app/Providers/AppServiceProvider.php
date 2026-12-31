@@ -22,7 +22,7 @@ class AppServiceProvider extends ServiceProvider
         \Laravel\Sanctum\Sanctum::usePersonalAccessTokenModel(\App\Models\PersonalAccessToken::class);
 
         \Illuminate\Auth\Notifications\ResetPassword::createUrlUsing(function (\App\Models\User $user, string $token) {
-            return config('app.frontend_url', 'https://offerra.click') . '/reset-password?token=' . $token . '&email=' . $user->email;
+            return config('app.frontend_url', 'https://offerra.click').'/reset-password?token='.$token.'&email='.urlencode($user->email);
         });
 
         $this->configureRateLimiting();
@@ -36,16 +36,18 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('auth', function (Request $request) {
             $email = (string) $request->input('email', '');
             $by = $email !== ''
-                ? strtolower($email) . '|' . $request->ip()
+                ? strtolower($email).'|'.$request->ip()
                 : $request->ip();
+
             return Limit::perMinute(5)->by($by);
         });
 
         RateLimiter::for('ai', function (Request $request) {
             $key = optional($request->user())->id ?: $request->ip();
+
             return [
-                Limit::perMinute(20)->by('ai:m:' . $key),
-                Limit::perDay(200)->by('ai:d:' . $key),
+                Limit::perMinute(20)->by('ai:m:'.$key),
+                Limit::perDay(200)->by('ai:d:'.$key),
             ];
         });
 

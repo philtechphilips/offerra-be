@@ -2,8 +2,9 @@
 
 namespace App\Http\Controllers\Concerns;
 
-use Illuminate\Auth\AuthenticationException;
+use App\Services\Ai\AiException;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Log;
@@ -25,8 +26,8 @@ trait HandlesApiErrors
      *
      * @template T
      *
-     * @param callable(): T $fn
-     * @param string $context Short label used in logs (e.g. "JobApplicationController@store").
+     * @param  callable(): T  $fn
+     * @param  string  $context  Short label used in logs (e.g. "JobApplicationController@store").
      * @return T|\Illuminate\Http\JsonResponse
      */
     protected function safeCall(callable $fn, string $context = '')
@@ -43,6 +44,18 @@ trait HandlesApiErrors
                 || $e instanceof HttpExceptionInterface
             ) {
                 throw $e;
+            }
+
+            if ($e instanceof AiException) {
+                Log::warning('AI request failed', ['context' => $context, 'message' => $e->getMessage()]);
+
+                $message = 'The AI didn’t give a usable answer. You weren’t charged. Please try again.';
+
+                return response()->json([
+                    'message' => $message,
+                    'error' => $message,
+                    'error_code' => 'AI_UNAVAILABLE',
+                ], 502);
             }
 
             Log::error('Controller error', [
@@ -71,5 +84,16 @@ trait HandlesApiErrors
             'message' => 'Something went wrong.',
             'error_code' => 'SERVER_ERROR',
         ], $status);
+    }
+
+    /**
+     * An expected problem the person can act on. Sent as both `message` and `error`, because
+     * older clients read `error`.
+     *
+     * @param  array<string, mixed>  $extra
+     */
+    protected function failure(string $message, string $code, int $status, array $extra = []): \Illuminate\Http\JsonResponse
+    {
+        return response()->json(['message' => $message, 'error' => $message, 'error_code' => $code] + $extra, $status);
     }
 }

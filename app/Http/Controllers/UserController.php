@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Document;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 
 class UserController extends Controller
 {
@@ -11,6 +12,7 @@ class UserController extends Controller
     {
         return $this->safeCall(function () use ($request) {
             $transactions = $request->user()->transactions()->with('plan')->latest()->get();
+
             return response()->json(['transactions' => $transactions]);
         }, 'UserController@transactions');
     }
@@ -19,6 +21,7 @@ class UserController extends Controller
     {
         return $this->safeCall(function () use ($request) {
             $logs = $request->user()->creditLogs()->latest()->get();
+
             return response()->json(['logs' => $logs]);
         }, 'UserController@creditLogs');
     }
@@ -71,7 +74,7 @@ class UserController extends Controller
 
             return response()->json([
                 'message' => 'Settings updated successfully',
-                'user' => $user->fresh(['plan', 'googleAccount'])
+                'user' => $user->fresh(['plan', 'googleAccount']),
             ]);
         }, 'UserController@updateSettings');
     }
@@ -80,6 +83,9 @@ class UserController extends Controller
     {
         return $this->safeCall(function () use ($request) {
             $user = $request->user();
+            Storage::disk('local')->deleteDirectory('cvs/'.$user->id);
+            Storage::disk('local')->deleteDirectory('documents/'.$user->id);
+            $user->tokens()->delete();
             $user->delete();
 
             return response()->json(['message' => 'Account deleted successfully']);

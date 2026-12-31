@@ -4,20 +4,18 @@ namespace App\Http\Controllers;
 
 use App\Models\Document;
 use App\Models\FieldMemory;
+use App\Models\SignRequest;
 use App\Models\UserProfile;
 use App\Models\UserSignature;
-use App\Models\SignRequest;
 use App\Services\Ai\AiChatService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class DocumentController extends Controller
 {
-    public function __construct(private AiChatService $aiChatService)
-    {
-    }
+    public function __construct(private AiChatService $aiChatService) {}
 
     /**
      * Upload a new PDF document.
@@ -32,7 +30,7 @@ class DocumentController extends Controller
 
             $file = $request->file('document');
             $filename = $request->name ?? $file->getClientOriginalName();
-            $path = $file->store('documents/' . $request->user()->id, 'local');
+            $path = $file->store('documents/'.$request->user()->id, 'local');
 
             $doc = Document::create([
                 'user_id' => $request->user()->id,
@@ -97,13 +95,13 @@ class DocumentController extends Controller
 
             $path = ($type === 'signed' && $doc->signed_path) ? $doc->signed_path : $doc->file_path;
 
-            if (!Storage::disk('local')->exists($path)) {
+            if (! Storage::disk('local')->exists($path)) {
                 return response()->json(['error' => 'File not found.'], 404);
             }
 
             return response()->download(
                 Storage::disk('local')->path($path),
-                ($type === 'signed' ? 'signed_' : '') . $doc->name
+                ($type === 'signed' ? 'signed_' : '').$doc->name
             );
         }, 'DocumentController@download');
     }
@@ -149,7 +147,7 @@ class DocumentController extends Controller
             ]);
 
             $frontendUrl = rtrim(config('app.frontend_url', 'http://localhost:3000'), '/');
-            $signUrl = $frontendUrl . '/sign/' . $signRequest->access_token;
+            $signUrl = $frontendUrl.'/sign/'.$signRequest->access_token;
 
             return response()->json([
                 'message' => 'Anonymous signing link created.',
@@ -166,6 +164,7 @@ class DocumentController extends Controller
     {
         return $this->safeCall(function () use ($request) {
             FieldMemory::where('user_id', $request->user()->id)->delete();
+
             return response()->json(['message' => 'Field memory cleared.']);
         }, 'DocumentController@clearMemory');
     }
@@ -185,8 +184,8 @@ class DocumentController extends Controller
             ]);
 
             $pdfData = base64_decode($request->pdf_base64);
-            $signedFilename = 'signed_' . Str::random(10) . '_' . $doc->name;
-            $signedPath = 'documents/' . $request->user()->id . '/' . $signedFilename;
+            $signedFilename = 'signed_'.Str::random(10).'_'.(Str::slug(pathinfo($doc->name, PATHINFO_FILENAME)) ?: 'document').'.pdf';
+            $signedPath = 'documents/'.$request->user()->id.'/'.$signedFilename;
 
             Storage::disk('local')->put($signedPath, $pdfData);
 
@@ -197,10 +196,11 @@ class DocumentController extends Controller
                 $existingFields = collect((array) ($currentMetadata['fields'] ?? []));
                 $incomingOwnerFields = collect((array) $request->input('fields', []))
                     ->map(function ($field) {
-                        if (!is_array($field)) {
+                        if (! is_array($field)) {
                             return null;
                         }
                         $field['owner_type'] = 'owner';
+
                         return $field;
                     })
                     ->filter()
@@ -225,10 +225,16 @@ class DocumentController extends Controller
 
             if ($request->field_data) {
                 foreach ($request->field_data as $name => $value) {
-                    if (empty($value)) continue;
-                    if (!is_string($value)) continue;
+                    if (empty($value)) {
+                        continue;
+                    }
+                    if (! is_string($value)) {
+                        continue;
+                    }
 
-                    if (str_starts_with($value, 'data:image/')) continue;
+                    if (str_starts_with($value, 'data:image/')) {
+                        continue;
+                    }
 
                     FieldMemory::updateOrCreate(
                         ['user_id' => $request->user()->id, 'field_name' => $name],
@@ -260,19 +266,20 @@ class DocumentController extends Controller
                 ->where('is_active', true)
                 ->first() ?? UserProfile::where('user_id', $user->id)->latest()->first();
 
-            if (!$profile || !$profile->parsed_data) {
+            if (! $profile || ! $profile->parsed_data) {
                 return response()->json(['error' => 'No active CV data found.'], 422);
             }
 
-            if (!$this->aiChatService->isConfigured()) {
+            if (! $this->aiChatService->isConfigured()) {
                 Log::error('Intelligent Autofill: AI not configured.');
+
                 return $this->genericServerErrorResponse();
             }
 
-            $cvData = json_encode($profile->parsed_data, JSON_PRETTY_PRINT);
+            $cvData = json_encode($profile->parsed_data);
             $labels = json_encode($request->labels);
 
-            $result = $this->aiChatService->chatJson([
+            $mapping = $this->aiChatService->json([
                 [
                     'role' => 'system',
                     'content' => "You are a PDF data matching expert. You will be given a user's CV data and a list of text labels extracted from a PDF form.
@@ -284,15 +291,13 @@ RULES:
 3. If a label is ambiguous (e.g. just 'Name' and there is also 'Employer Name' and 'Candidate Name'), map it only if you are confident it is for the user.
 4. For Signature fields (e.g. 'Signature', 'Sign here', 'Applicant Signature', or lines like '_________'): Return the value '[SIGNATURE]'.
 5. For Date fields (e.g. 'Date', 'Signed on', 'Today\'s Date'): Return the value '[DATE]'.
-6. Format your response exactly as a JSON object where the key is the ORIGINAL LABEL and the value is the USER'S DATA."
+6. Format your response exactly as a JSON object where the key is the ORIGINAL LABEL and the value is the USER'S DATA.",
                 ],
                 [
                     'role' => 'user',
-                    'content' => "User CV Data:\n{$cvData}\n\nPDF Labels:\n{$labels}\n\nMap these labels to user data. Respond ONLY with the JSON mapping."
-                ]
+                    'content' => "User CV Data:\n{$cvData}\n\nPDF Labels:\n{$labels}\n\nMap these labels to user data. Respond ONLY with the JSON mapping.",
+                ],
             ], 45);
-
-            $mapping = json_decode($result['content'], true);
 
             $defaultSig = UserSignature::where('user_id', $user->id)
                 ->where('is_default', true)
@@ -300,7 +305,7 @@ RULES:
 
             return response()->json([
                 'mapping' => $mapping,
-                'default_signature' => $defaultSig ? $defaultSig->signature_data : null
+                'default_signature' => $defaultSig ? $defaultSig->signature_data : null,
             ]);
         }, 'DocumentController@intelligentAutofill');
     }
@@ -333,7 +338,9 @@ RULES:
 
     public function flattenCVData($data)
     {
-        if (empty($data)) return [];
+        if (empty($data)) {
+            return [];
+        }
 
         $flat = [
             'name' => $data['full_name'] ?? '',
@@ -343,7 +350,7 @@ RULES:
             'location' => $data['location'] ?? '',
         ];
 
-        if (!empty($data['full_name'])) {
+        if (! empty($data['full_name'])) {
             $parts = explode(' ', $data['full_name']);
             $flat['first name'] = $parts[0] ?? '';
             $flat['last name'] = count($parts) > 1 ? end($parts) : '';
@@ -391,7 +398,7 @@ RULES:
 
             return response()->json([
                 'message' => 'Signature saved.',
-                'signature' => $sig
+                'signature' => $sig,
             ]);
         }, 'DocumentController@saveSignature');
     }

@@ -1,22 +1,23 @@
 <?php
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\JobApplicationController;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\VerifyEmailController;
-use App\Http\Controllers\CVController;
-use App\Http\Controllers\JobController;
-use App\Http\Controllers\GuestSignController;
-use App\Http\Controllers\GoogleAuthController;
 use App\Http\Controllers\AdminController;
-use App\Http\Controllers\PlanController;
-use App\Http\Controllers\PaymentController;
-use App\Http\Controllers\UserController;
-use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CVController;
+use App\Http\Controllers\CvTailoringController;
 use App\Http\Controllers\DocumentController;
+use App\Http\Controllers\DraftController;
+use App\Http\Controllers\GoogleAuthController;
+use App\Http\Controllers\GuestSignController;
+use App\Http\Controllers\JobApplicationController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PlanController;
 use App\Http\Controllers\PublicProfileController;
 use App\Http\Controllers\SettingsController;
+use App\Http\Controllers\UserController;
+use App\Http\Controllers\VerifyEmailController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
 
 Route::middleware('throttle:webhooks')->group(function () {
     Route::post('/webhooks/paystack', [PaymentController::class, 'handlePaystackWebhook']);
@@ -24,20 +25,23 @@ Route::middleware('throttle:webhooks')->group(function () {
 });
 
 Route::get('/cron/run', function (Request $request) {
-    $secret = $request->query('secret');
-    if ($secret !== config('app.cron_secret')) {
+    $secret = (string) $request->query('secret');
+    $expected = (string) config('app.cron_secret');
+    if ($expected === '' || ! hash_equals($expected, $secret)) {
         return response()->json(['message' => 'Unauthorized'], 401);
     }
 
     try {
         \Illuminate\Support\Facades\Artisan::call('schedule:run');
         $output = \Illuminate\Support\Facades\Artisan::output();
+
         return response()->json([
             'message' => 'Cron job executed successfully',
-            'output' => $output
+            'output' => $output,
         ]);
     } catch (\Exception $e) {
         \Illuminate\Support\Facades\Log::error('Cron run failed', ['error' => $e->getMessage()]);
+
         return response()->json([
             'message' => 'Something went wrong.',
             'error_code' => 'SERVER_ERROR',
@@ -91,9 +95,24 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/cv/save-optimized', [CVController::class, 'storeRefactored']);
     Route::delete('/cv/{id}', [CVController::class, 'destroy']);
     Route::put('/cv/{id}/activate', [CVController::class, 'activate']);
+    Route::put('/cv/{id}', [CVController::class, 'update']);
+
+    // Tailoring a CV to a job
+    Route::get('/cv/tailorings', [CvTailoringController::class, 'index']);
+    Route::get('/cv/tailorings/{id}', [CvTailoringController::class, 'show']);
+    Route::put('/cv/tailorings/{id}', [CvTailoringController::class, 'update']);
+    Route::post('/cv/tailorings/{id}/save', [CvTailoringController::class, 'save']);
+    Route::delete('/cv/tailorings/{id}', [CvTailoringController::class, 'destroy']);
+
+    // Letters, proposals and practice guides
+    Route::get('/drafts', [DraftController::class, 'index']);
+    Route::put('/drafts/{id}', [DraftController::class, 'update']);
+    Route::delete('/drafts/{id}', [DraftController::class, 'destroy']);
 
     // CV — AI-powered (stricter throttle for paid LLM calls)
     Route::middleware('throttle:ai')->group(function () {
+        Route::post('/cv/tailor', [CvTailoringController::class, 'store']);
+        Route::post('/cv/{id}/reparse', [CVController::class, 'reparse']);
         Route::post('/cv/autofill', [CVController::class, 'autofill']);
         Route::post('/cv/match-score', [CVController::class, 'matchScore']);
         Route::post('/cv/generate-bios', [CVController::class, 'generateBios']);
@@ -142,7 +161,6 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::delete('/signatures/{id}', [DocumentController::class, 'deleteSignature']);
 
 });
-
 
 // Public Profiles (no auth)
 Route::middleware('throttle:public')->group(function () {

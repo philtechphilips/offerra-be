@@ -4,11 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Notifications\GenericNotification;
+use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
-use Illuminate\Auth\Events\Registered;
 
 class AuthController extends Controller
 {
@@ -64,7 +64,7 @@ class AuthController extends Controller
 
             // Lock the account after 5 *failed* attempts within 15 minutes,
             // keyed by the submitted email and the client's IP address.
-            $throttleKey = 'login:' . strtolower($request->input('email')) . '|' . $request->ip();
+            $throttleKey = 'login:'.strtolower($request->input('email')).'|'.$request->ip();
             $maxAttempts = 5;
             $decaySeconds = 60 * 15;
 
@@ -77,7 +77,7 @@ class AuthController extends Controller
 
             $user = User::where('email', $request->email)->first();
 
-            if (!$user || !Hash::check($request->password, $user->password)) {
+            if (! $user || ! Hash::check($request->password, $user->password)) {
                 RateLimiter::hit($throttleKey, $decaySeconds);
                 throw ValidationException::withMessages([
                     'email' => ['The provided credentials are incorrect.'],
@@ -102,7 +102,7 @@ class AuthController extends Controller
             $request->user()->currentAccessToken()->delete();
 
             return response()->json([
-                'message' => 'Successfully logged out'
+                'message' => 'Successfully logged out',
             ]);
         }, 'AuthController@logout');
     }
@@ -137,10 +137,12 @@ class AuthController extends Controller
                 $request->only('email', 'password', 'password_confirmation', 'token'),
                 function ($user, $password) {
                     $user->forceFill([
-                        'password' => \Illuminate\Support\Facades\Hash::make($password)
+                        'password' => \Illuminate\Support\Facades\Hash::make($password),
                     ])->setRememberToken(\Illuminate\Support\Str::random(60));
 
                     $user->save();
+                    // Sign out everywhere: whoever had the old password shouldn't keep a session.
+                    $user->tokens()->delete();
 
                     event(new \Illuminate\Auth\Events\PasswordReset($user));
                 }

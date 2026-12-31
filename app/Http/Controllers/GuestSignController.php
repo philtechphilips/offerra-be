@@ -31,8 +31,8 @@ class GuestSignController extends Controller
 
             return response()->json([
                 'sign_request' => $signRequest,
-                'document'     => [
-                    'name'     => $signRequest->document->name,
+                'document' => [
+                    'name' => $signRequest->document->name,
                     'file_url' => route('sign.file', ['token' => $token]),
                 ],
             ]);
@@ -63,9 +63,9 @@ class GuestSignController extends Controller
 
             $request->validate([
                 'pdf_base64' => 'nullable|string',
-                'metadata'   => 'nullable|array',
-                'fields'     => 'nullable|array',
-                'finalize'   => 'nullable|boolean',
+                'metadata' => 'nullable|array',
+                'fields' => 'nullable|array',
+                'finalize' => 'nullable|boolean',
             ]);
 
             if (! $request->filled('pdf_base64') && ! $request->filled('metadata') && ! $request->filled('fields')) {
@@ -79,8 +79,8 @@ class GuestSignController extends Controller
 
             if ($request->filled('pdf_base64')) {
                 $pdfData = base64_decode($request->pdf_base64);
-                $signedFilename = 'guest_signed_' . Str::random(10) . '_' . $doc->name;
-                $signedPath = 'documents/' . $signRequest->user_id . '/' . $signedFilename;
+                $signedFilename = 'guest_signed_'.Str::random(10).'_'.(Str::slug(pathinfo($doc->name, PATHINFO_FILENAME)) ?: 'document').'.pdf';
+                $signedPath = 'documents/'.$signRequest->user_id.'/'.$signedFilename;
 
                 Storage::disk('local')->put($signedPath, $pdfData);
 
